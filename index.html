@@ -13,7 +13,7 @@
 </head>
 <body>
 <!-- Paste your Web app link (from Apps Script: Deploy > Manage deployments) between the quotes below -->
-<iframe id="app" src="https://script.google.com/macros/s/AKfycbw7DlyreU9vMPEOEa-7FhH99JMRmbwdHixVoE2j1W9J8f3FLsO_gx3E_FAJs83NX4lf/exec" allow="clipboard-write"></iframe>
+<iframe id="app" src="PASTE_YOUR_WEB_APP_LINK_HERE" allow="clipboard-write"></iframe>
 <div id="scan" style="display:none;position:fixed;inset:0;z-index:9;background:#000;color:#fff;font:600 18px sans-serif;text-align:center">
 <video id="sv" playsinline muted autoplay style="width:100%;height:74vh;object-fit:cover;display:block"></video>
 <div style="position:absolute;left:10%;right:10%;top:27vh;height:20vh;border:3px solid #39FF14;border-radius:12px"></div>
@@ -30,7 +30,20 @@ window.addEventListener('message', function (e) {
   if (d.avi === 'reload') { var f = document.getElementById('app'); f.src = f.src; }
   if (d.avi === 'scan') scanOpen(e.source);
   if (d.avi === 'scanStop') scanClose();
+  if (d.avi === 'listen') listen(e.source);
 });
+// the phone page asks to listen (the page inside Google's frame gets no microphone): hear the month and year, send the words back
+function listen(to) {
+  var R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function say(m) { try { to.postMessage(m, '*'); } catch (x) {} }
+  if (!R) { say({aviHeardErr: 'none'}); return; }
+  var r = new R(); r.lang = 'en-US'; r.interimResults = false; r.maxAlternatives = 5;
+  r.onstart = function () { say({aviListenReady: 1}); };
+  r.onresult = function (ev) { var res = ev.results[0], all = []; for (var i = 0; i < res.length; i++) all.push(res[i].transcript); say({aviHeard: all}); };
+  r.onerror = function (ev) { say({aviHeardErr: ev.error || 'error'}); };
+  r.onend = function () { say({aviListenEnd: 1}); };
+  try { r.start(); say({aviListenReady: 1}); } catch (x) { say({aviHeardErr: 'error'}); }
+}
 function scanOpen(to) {
   SC.to = to; scanClose();
   var det = null;
