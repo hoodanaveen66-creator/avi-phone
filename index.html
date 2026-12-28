@@ -13,11 +13,48 @@
 </head>
 <body>
 <!-- Paste your Web app link (from Apps Script: Deploy > Manage deployments) between the quotes below -->
-<iframe id="app" src="https://script.google.com/macros/s/AKfycbw7DlyreU9vMPEOEa-7FhH99JMRmbwdHixVoE2j1W9J8f3FLsO_gx3E_FAJs83NX4lf/exec" allow="clipboard-write"></iframe>
-  <script>
+<iframe id="app" src="PASTE_YOUR_WEB_APP_LINK_HERE" allow="clipboard-write"></iframe>
+<div id="scan" style="display:none;position:fixed;inset:0;z-index:9;background:#000;color:#fff;font:600 18px sans-serif;text-align:center">
+<video id="sv" playsinline muted autoplay style="width:100%;height:74vh;object-fit:cover;display:block"></video>
+<div style="position:absolute;left:10%;right:10%;top:27vh;height:20vh;border:3px solid #39FF14;border-radius:12px"></div>
+<div id="sm" style="padding:14px">Point the camera at the barcode</div>
+<button onclick="scanDone('')" style="font:800 20px sans-serif;padding:14px 34px;border-radius:14px;border:0;background:#fff;color:#0F172A">Cancel</button>
+</div>
+<script>
+// the phone page says when a newer version was deployed: load it again (no need to close the app)
+// the phone page asks for the camera: this home-screen app is allowed to use it, the page inside Google's frame is not.
+// It reads the barcode and sends the number back to the page.
+var SC = {to: null, st: null, t: 0};
 window.addEventListener('message', function (e) {
-  if (e.data && e.data.avi === 'reload') { var f = document.getElementById('app'); f.src = f.src; }
+  var d = e.data || {};
+  if (d.avi === 'reload') { var f = document.getElementById('app'); f.src = f.src; }
+  if (d.avi === 'scan') scanOpen(e.source);
+  if (d.avi === 'scanStop') scanClose();
 });
+function scanOpen(to) {
+  SC.to = to; scanClose();
+  var det = null;
+  try { det = new BarcodeDetector({formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code', 'pdf417', 'data_matrix']}); }
+  catch (x) { try { det = new BarcodeDetector(); } catch (y) { det = null; } }
+  if (!det || !navigator.mediaDevices) { tell({aviScanFail: 1}); return; }
+  tell({aviScanReady: 1});
+  document.getElementById('scan').style.display = 'block';
+  document.getElementById('sm').textContent = 'Point the camera at the barcode';
+  navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false}).then(function (st) {
+    SC.st = st; var v = document.getElementById('sv'); v.srcObject = st; v.play();
+    SC.t = setInterval(function () {
+      if (!v.videoWidth) return;
+      det.detect(v).then(function (r) { if (r && r.length) { if (navigator.vibrate) navigator.vibrate(80); scanDone(r[0].rawValue); } }).catch(function () {});
+    }, 200);
+  }).catch(function () { scanClose(); tell({aviScanFail: 1}); });
+}
+function tell(m) { try { SC.to && SC.to.postMessage(m, '*'); } catch (x) {} }
+function scanClose() {
+  clearInterval(SC.t); SC.t = 0;
+  if (SC.st) { SC.st.getTracks().forEach(function (k) { try { k.stop(); } catch (x) {} }); SC.st = null; }
+  document.getElementById('scan').style.display = 'none';
+}
+function scanDone(c) { scanClose(); tell({aviScan: c || ''}); }
 </script>
 </body>
 </html>
